@@ -7,7 +7,7 @@ use std::collections::{HashMap, HashSet};
 
 use futures_util::StreamExt;
 
-use crate::config::{Section, SectionFilter};
+use crate::config::{Exclude, Section, SectionFilter};
 use crate::github::{self, PrData};
 use crate::item::CommentInfo;
 use crate::repo_fetch::{self, PrRef};
@@ -80,10 +80,12 @@ pub(crate) fn repo_windows(sections: &[Section]) -> HashMap<String, Option<u32>>
 /// dedup) and the section's repo enumerations. `repo_cutoff` drops
 /// repo-enumerated PRs older than the section's own window; search
 /// entries are exempt (the query can carry `updated:>=` itself).
+/// `exclude` applies to both sources, before any comment fetch.
 pub(crate) fn merge_candidates(
     search: Option<&[PrData]>,
     repo_lists: &[&[PrData]],
     repo_cutoff: Option<&str>,
+    exclude: &[Exclude],
 ) -> Vec<PrData> {
     let mut seen = HashSet::new();
     let mut out = Vec::new();
@@ -100,6 +102,7 @@ pub(crate) fn merge_candidates(
             out.push(pr.clone());
         }
     }
+    out.retain(|pr| !exclude.iter().any(|e| e.matches(pr.state)));
     out
 }
 
@@ -329,6 +332,7 @@ impl Fetcher {
                 search_prs,
                 &repo_lists,
                 section_cutoff.as_deref(),
+                &section.exclude,
             )));
         }
 
@@ -442,7 +446,7 @@ mod tests {
             pr("o/r", 1, "2026-07-01T00:00:00Z", false),
             pr("o/r", 2, "2026-07-01T00:00:00Z", false),
         ];
-        let merged = merge_candidates(Some(&search), &[&repo_list], None);
+        let merged = merge_candidates(Some(&search), &[&repo_list], None, &[]);
         assert_eq!(merged.len(), 2);
         let one = merged.iter().find(|p| p.pr_number == 1).unwrap();
         assert!(one.comments_fetched, "search version (with comments) wins");
@@ -451,7 +455,7 @@ mod tests {
     #[test]
     fn merge_candidates_dedups_across_repo_lists() {
         let list = vec![pr("o/r", 1, "2026-07-01T00:00:00Z", false)];
-        let merged = merge_candidates(None, &[&list, &list], None);
+        let merged = merge_candidates(None, &[&list, &list], None, &[]);
         assert_eq!(merged.len(), 1);
     }
 
@@ -464,6 +468,7 @@ mod tests {
             filter: SectionFilter::None,
             sort: Default::default(),
             repos_updated_within_days: window,
+            exclude: Vec::new(),
         }
     }
 
@@ -501,10 +506,33 @@ mod tests {
             pr("o/r", 2, "2026-06-01T00:00:00Z", false),
             pr("o/r", 3, "2026-07-30T00:00:00Z", false),
         ];
-        let merged = merge_candidates(Some(&search), &[&repo_list], Some("2026-07-01T00:00:00Z"));
+        let merged = merge_candidates(
+            Some(&search),
+            &[&repo_list],
+            Some("2026-07-01T00:00:00Z"),
+            &[],
+        );
         let numbers: Vec<u64> = merged.iter().map(|p| p.pr_number).collect();
         // the old search-sourced PR stays; only the old repo-sourced PR is dropped
         assert_eq!(numbers, vec![1, 3]);
+    }
+
+    #[test]
+    fn merge_candidates_drops_excluded_drafts_from_both_sources() {
+        let draft = |number| PrData {
+            state: PrState::Draft,
+            ..pr("o/r", number, "2026-07-01T00:00:00Z", false)
+        };
+        let search = vec![draft(1), pr("o/r", 2, "2026-07-01T00:00:00Z", true)];
+        let repo_list = vec![draft(3), pr("o/r", 4, "2026-07-01T00:00:00Z", false)];
+        let numbers = |exclude: &[Exclude]| -> Vec<u64> {
+            merge_candidates(Some(&search), &[&repo_list], None, exclude)
+                .iter()
+                .map(|p| p.pr_number)
+                .collect()
+        };
+        assert_eq!(numbers(&[]), vec![1, 2, 3, 4]);
+        assert_eq!(numbers(&[Exclude::Drafts]), vec![2, 4]);
     }
 
     #[test]

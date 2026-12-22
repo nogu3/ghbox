@@ -340,6 +340,7 @@ mod tests {
             filter,
             sort: crate::config::SortKey::default(),
             repos_updated_within_days: None,
+            exclude: Vec::new(),
         }
     }
 

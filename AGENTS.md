@@ -47,7 +47,7 @@ Future: let mando call ghbox-core too (HTTP endpoint or direct dependency).
    run concurrently (repo requests capped at a small in-flight limit)
 3. Per section, merge candidates = its search matches ∪ its repos' enumerated PRs,
    deduped by repo+PR number (the search entry wins, since it may already carry
-   comments)
+   comments), then drop the kinds listed in the section's `exclude`
 4. Comment-mention sections: PRs still missing comments (enumeration-only) are
    diff-fetched in a batch request. An in-memory cache keyed by PR `updatedAt`,
    held across polls, means steady-state polls only refetch PRs whose `updatedAt`
@@ -83,6 +83,8 @@ columns + sort). Without a config, two built-in default sections are used
   matched, so keep a `query` source with `review-requested:@me` if you rely on
   those) / `command` (external command; JSONL on stdin, ids to keep
   on stdout)
+- Exclude: `exclude = ["drafts"]` hides draft PRs in that section, for any source
+  or filter (default: nothing excluded)
 - Columns: `state` / `repo` / `number` / `title` / `author` / `comment` /
   `updated` / `created`
 - Sort: `updated` (default; PR last update) / `created` (comment creation for

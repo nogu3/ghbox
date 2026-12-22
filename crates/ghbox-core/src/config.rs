@@ -2,6 +2,7 @@ use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
 
+use crate::item::PrState;
 use crate::{Error, Result};
 
 #[derive(Debug, Clone, Deserialize)]
@@ -51,6 +52,23 @@ pub struct Section {
     /// Does not apply to `query` results (use `updated:>=` there).
     #[serde(default)]
     pub repos_updated_within_days: Option<u32>,
+    /// Kinds of PRs to hide, whatever the source or filter.
+    #[serde(default)]
+    pub exclude: Vec<Exclude>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Exclude {
+    Drafts,
+}
+
+impl Exclude {
+    pub fn matches(self, state: PrState) -> bool {
+        match self {
+            Exclude::Drafts => state == PrState::Draft,
+        }
+    }
 }
 
 /// Default `repos` enumeration window when the config omits it.
@@ -478,6 +496,7 @@ fn default_sections() -> Vec<Section> {
             },
             sort: SortKey::default(),
             repos_updated_within_days: None,
+            exclude: Vec::new(),
         },
         Section {
             title: "Review Requests".into(),
@@ -487,6 +506,7 @@ fn default_sections() -> Vec<Section> {
             filter: SectionFilter::None,
             sort: SortKey::default(),
             repos_updated_within_days: None,
+            exclude: Vec::new(),
         },
     ]
 }
@@ -971,6 +991,24 @@ filter = { type = "command", command = "jq -r .id" }
             parse("[[sections]]\ntitle = \"t\"\nquery = \"q\"\ncolumns = [\"state\", \"title\"]\n")
                 .unwrap();
         assert_eq!(cfg.sections[0].columns[0], Column::State);
+    }
+
+    #[test]
+    fn exclude_is_per_section_and_defaults_to_empty() {
+        let cfg = parse(
+            "[[sections]]\ntitle = \"a\"\nquery = \"q\"\nexclude = [\"drafts\"]\n\n\
+             [[sections]]\ntitle = \"b\"\nquery = \"q\"\n",
+        )
+        .unwrap();
+        assert_eq!(cfg.sections[0].exclude, vec![Exclude::Drafts]);
+        assert!(cfg.sections[1].exclude.is_empty());
+    }
+
+    #[test]
+    fn unknown_exclude_value_is_error() {
+        assert!(
+            parse("[[sections]]\ntitle = \"t\"\nquery = \"q\"\nexclude = [\"draft\"]\n").is_err()
+        );
     }
 
     #[test]

@@ -51,9 +51,13 @@ recommended for "ball is in your court" sections over repos you already know, wh
 `repos` enumeration only picks up PRs updated within the last 30 days by
 default; tune per section with `repos_updated_within_days` (`0` = unlimited).
 
+Add `exclude = ["drafts"]` to a section to hide its draft PRs, whatever the
+source or filter.
+
 ```toml
 poll_interval_secs = 300            # polling interval in seconds (min 30)
 db_path = "/nas/ghbox/state.db"     # done-state DB. Default: $XDG_DATA_HOME/ghbox/state.db
+icons = true                        # default state icons require a Nerd Font. Set false for ● fallback
 
 [[sections]]
 title = "Merge Requests"
@@ -67,6 +71,7 @@ sort = "created"
 [[sections]]
 title = "Review Requests"
 query = "is:pr is:open review-requested:@me"
+exclude = ["drafts"]                 # hide draft PRs in this section. Default: show everything
 # omit filter = keep search results as-is. omit columns = ["state", "repo", "number", "title", "author", "updated"]
 
 [[sections]]
@@ -88,8 +93,6 @@ query = "is:pr is:open involves:@me"
 # external command filter: receives one JSON object per line on stdin (each with an
 # id field), prints the ids to keep on stdout, one per line. 10s timeout
 filter = { type = "command", command = "jq -r 'select(.pr_author != \"nogu3\") | .id'" }
-
-icons = true                        # default state icons require a Nerd Font. Set false for ● fallback
 
 [theme]                             # omitted keys use defaults (catppuccin mocha). ratatui named colors (lowercase) or "#rrggbb"
 tab_active = "#cba6f7"              # accent color: active tab, tab underline, selection marker, spinner

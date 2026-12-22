@@ -186,6 +186,7 @@ mod tests {
             filter,
             sort: SortKey::default(),
             repos_updated_within_days: None,
+            exclude: Vec::new(),
         }
     }
 

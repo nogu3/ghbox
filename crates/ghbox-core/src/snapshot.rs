@@ -55,12 +55,13 @@ pub fn default_path() -> PathBuf {
 pub fn section_fingerprint(section: &Section) -> String {
     let mut h = DefaultHasher::new();
     format!(
-        "{:?}|{:?}|{:?}|{:?}|{:?}",
+        "{:?}|{:?}|{:?}|{:?}|{:?}|{:?}",
         section.query,
         section.repos,
         section.filter,
         section.sort,
-        section.repos_updated_within_days
+        section.repos_updated_within_days,
+        section.exclude
     )
     .hash(&mut h);
     format!("{:016x}", h.finish())
@@ -130,7 +131,7 @@ pub fn load(path: &Path, sections: &[Section], store: &Store) -> Option<Restored
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::config::{Column, Section, SectionFilter, SortKey};
+    use crate::config::{Column, Exclude, Section, SectionFilter, SortKey};
     use crate::inbox::SectionData;
     use crate::item::{CommentInfo, Item, PrState};
     use crate::store::{KIND_MERGE_COMMENT, Store};
@@ -144,6 +145,7 @@ mod tests {
             filter: SectionFilter::None,
             sort: SortKey::default(),
             repos_updated_within_days: None,
+            exclude: Vec::new(),
         }
     }
 
@@ -223,6 +225,14 @@ mod tests {
             section_fingerprint(&section("A", "q")),
             section_fingerprint(&with_filter),
         );
+    }
+
+    #[test]
+    fn fingerprint_changes_with_exclude() {
+        let a = section("A", "q");
+        let mut b = section("A", "q");
+        b.exclude = vec![Exclude::Drafts];
+        assert_ne!(section_fingerprint(&a), section_fingerprint(&b));
     }
 
     #[test]
